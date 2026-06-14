@@ -15,7 +15,8 @@ const defaultStore = {
   ],
   performances: [],
   orders: [],
-  settlements: []
+  settlements: [],
+  waitlists: []
 };
 
 const statusLabels = {
@@ -36,7 +37,18 @@ function ensureStore() {
 
 function readStore() {
   ensureStore();
-  return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  let merged = false;
+  for (const key of Object.keys(defaultStore)) {
+    if (!Array.isArray(data[key])) {
+      data[key] = defaultStore[key];
+      merged = true;
+    }
+  }
+  if (merged) {
+    writeStore(data);
+  }
+  return data;
 }
 
 function writeStore(store) {
@@ -129,6 +141,16 @@ function buildPerformanceView(store, performance) {
     .filter(item => item.status === 'paid')
     .reduce((sum, item) => sum + item.amount, 0);
 
+  const waitlists = store.waitlists.filter(item => item.performanceId === performance.id);
+  const ticketTypesWithWaitlist = performance.ticketTypes.map(ticket => {
+    const ticketWaitlist = waitlists.filter(item => item.ticketTypeId === ticket.id && item.status === 'pending');
+    return {
+      ...ticket,
+      remaining: ticket.total - ticket.sold,
+      waitlistCount: ticketWaitlist.length
+    };
+  });
+
   return {
     ...performance,
     venue,
@@ -138,6 +160,8 @@ function buildPerformanceView(store, performance) {
     checkedInTotal,
     revenue,
     remaining: Math.max(0, ticketTotal - soldTotal),
+    waitlistTotal: waitlists.filter(item => item.status === 'pending').length,
+    ticketTypes: ticketTypesWithWaitlist,
     orders,
     settlement
   };
@@ -150,13 +174,15 @@ function getDashboard(store) {
   const active = performances.filter(item => !['cancelled', 'settled'].includes(item.status));
   const revenue = performances.reduce((sum, item) => sum + item.revenue, 0);
   const pendingCheckin = performances.reduce((sum, item) => sum + Math.max(0, item.soldTotal - item.checkedInTotal), 0);
+  const totalWaitlist = store.waitlists.filter(item => item.status === 'pending').length;
 
   return {
     stats: {
       totalPerformances: performances.length,
       selling: performances.filter(item => item.status === 'selling').length,
       revenue,
-      pendingCheckin
+      pendingCheckin,
+      totalWaitlist
     },
     venues: store.venues,
     statuses: statusLabels,
@@ -170,7 +196,8 @@ function getDashboard(store) {
         const ticketType = performance?.ticketTypes.find(item => item.id === order.ticketTypeId);
         return { ...order, performanceTitle: performance?.title || '', ticketTypeName: ticketType?.name || '' };
       }),
-    settlements: store.settlements
+    settlements: store.settlements,
+    waitlists: store.waitlists
   };
 }
 
@@ -360,6 +387,97 @@ function settlePerformance(store, performanceId, payload) {
   return settlement;
 }
 
+function createWaitlistEntry(store, payload) {
+  requireFields(payload, ['performanceId', 'ticketTypeId', 'name', 'phone']);
+
+  const performance = store.performances.find(item => item.id === payload.performanceId);
+  if (!performance) {
+    throw new Error('场次不存在');
+  }
+
+  const ticketType = performance.ticketTypes.find(item => item.id === payload.ticketTypeId);
+  if (!ticketType) {
+    throw new Error('票种不存在');
+  }
+
+  const available = ticketType.total - ticketType.sold;
+  if (available > 0) {
+    throw new Error('该票种仍有余票，无需候补登记');
+  }
+
+  const phone = String(payload.phone || '').trim();
+  const duplicate = store.waitlists.find(item =>
+    item.performanceId === payload.performanceId &&
+    item.ticketTypeId === payload.ticketTypeId &&
+    item.phone === phone &&
+    item.status === 'pending'
+  );
+  if (duplicate) {
+    throw new Error('该联系方式已在此场次此票种登记过候补');
+  }
+
+  const entry = {
+    id: `wlt-${randomUUID()}`,
+    performanceId: performance.id,
+    ticketTypeId: ticketType.id,
+    ticketTypeName: ticketType.name,
+    performanceTitle: performance.title,
+    name: String(payload.name || '').trim(),
+    phone,
+    status: 'pending',
+    createdAt: new Date().toISOString()
+  };
+
+  store.waitlists.push(entry);
+  return entry;
+}
+
+function getPerformanceWaitlists(store, performanceId) {
+  const performance = store.performances.find(item => item.id === performanceId);
+  if (!performance) {
+    throw new Error('场次不存在');
+  }
+
+  const entries = store.waitlists
+    .filter(item => item.performanceId === performanceId)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+
+  const stats = performance.ticketTypes.map(ticket => {
+    const ticketEntries = entries.filter(item => item.ticketTypeId === ticket.id);
+    return {
+      ticketTypeId: ticket.id,
+      ticketTypeName: ticket.name,
+      total: ticketEntries.length,
+      pending: ticketEntries.filter(item => item.status === 'pending').length,
+      contacted: ticketEntries.filter(item => item.status === 'contacted').length
+    };
+  });
+
+  return {
+    performanceId,
+    performanceTitle: performance.title,
+    totalWaitlist: entries.length,
+    stats,
+    entries
+  };
+}
+
+function updateWaitlistStatus(store, waitlistId, payload) {
+  const entry = store.waitlists.find(item => item.id === waitlistId);
+  if (!entry) {
+    throw new Error('候补登记不存在');
+  }
+
+  const status = String(payload.status || '').trim();
+  if (!['pending', 'contacted'].includes(status)) {
+    throw new Error('状态不正确');
+  }
+
+  entry.status = status;
+  entry.updatedAt = new Date().toISOString();
+  return entry;
+}
+
 function serveStatic(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const requestedPath = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -437,6 +555,30 @@ async function handleApi(req, res) {
       const settlement = settlePerformance(store, settleMatch[1], payload);
       writeStore(store);
       sendJson(res, 201, settlement);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/waitlists') {
+      const payload = await readBody(req);
+      const entry = createWaitlistEntry(store, payload);
+      writeStore(store);
+      sendJson(res, 201, entry);
+      return;
+    }
+
+    const waitlistMatch = url.pathname.match(/^\/api\/performances\/([^/]+)\/waitlists$/);
+    if (req.method === 'GET' && waitlistMatch) {
+      const result = getPerformanceWaitlists(store, waitlistMatch[1]);
+      sendJson(res, 200, result);
+      return;
+    }
+
+    const waitlistStatusMatch = url.pathname.match(/^\/api\/waitlists\/([^/]+)\/status$/);
+    if (req.method === 'PATCH' && waitlistStatusMatch) {
+      const payload = await readBody(req);
+      const entry = updateWaitlistStatus(store, waitlistStatusMatch[1], payload);
+      writeStore(store);
+      sendJson(res, 200, entry);
       return;
     }
 

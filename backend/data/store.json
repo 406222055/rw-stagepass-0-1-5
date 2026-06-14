@@ -47,7 +47,7 @@
           "name": "早鸟票",
           "price": 88,
           "total": 40,
-          "sold": 18,
+          "sold": 40,
           "checkedIn": 4
         },
         {
@@ -117,5 +117,19 @@
       "createdAt": "2026-06-12T12:10:00.000Z"
     }
   ],
-  "settlements": []
+  "settlements": [],
+  "waitlists": [
+    {
+      "id": "wlt-71fe23b0-044e-46b0-adff-7489c493f729",
+      "performanceId": "per-demo-001",
+      "ticketTypeId": "tic-demo-001-a",
+      "ticketTypeName": "早鸟票",
+      "performanceTitle": "周末即兴喜剧夜",
+      "name": "????",
+      "phone": "13800001111",
+      "status": "contacted",
+      "createdAt": "2026-06-14T04:36:08.506Z",
+      "updatedAt": "2026-06-14T04:44:48.608Z"
+    }
+  ]
 }

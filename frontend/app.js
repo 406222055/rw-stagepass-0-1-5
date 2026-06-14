@@ -22,6 +22,7 @@ const elements = {
   sellingCount: document.querySelector('#sellingCount'),
   revenue: document.querySelector('#revenue'),
   pendingCheckin: document.querySelector('#pendingCheckin'),
+  totalWaitlist: document.querySelector('#totalWaitlist'),
   actionDialog: document.querySelector('#actionDialog'),
   actionForm: document.querySelector('#actionForm'),
   dialogTitle: document.querySelector('#dialogTitle'),
@@ -77,6 +78,7 @@ function renderStats() {
   elements.sellingCount.textContent = stats.selling;
   elements.revenue.textContent = money.format(stats.revenue);
   elements.pendingCheckin.textContent = stats.pendingCheckin;
+  elements.totalWaitlist.textContent = stats.totalWaitlist || 0;
 }
 
 function renderVenueOptions() {
@@ -121,14 +123,24 @@ function renderPerformances() {
         <span>已售<strong>${item.soldTotal}</strong></span>
         <span>已核销<strong>${item.checkedInTotal}</strong></span>
         <span>票房<strong>${money.format(item.revenue)}</strong></span>
+        ${item.waitlistTotal > 0 ? `<span>候补<strong>${item.waitlistTotal}</strong></span>` : ''}
       </div>
       <div class="ticket-list">
-        ${item.ticketTypes.map(ticket => `
-          <span class="ticket-pill">${escapeHtml(ticket.name)} ${money.format(ticket.price)} · ${ticket.sold}/${ticket.total}</span>
-        `).join('')}
+        ${item.ticketTypes.map(ticket => {
+          const isSoldOut = ticket.remaining <= 0;
+          return `
+            <span class="ticket-pill ${isSoldOut ? 'sold-out' : ''}">
+              ${escapeHtml(ticket.name)} ${money.format(ticket.price)} · ${ticket.sold}/${ticket.total}
+              ${isSoldOut ? `<span class="sold-out-label">售罄</span>` : ''}
+              ${ticket.waitlistCount > 0 ? `<span class="waitlist-count">候补${ticket.waitlistCount}人</span>` : ''}
+              ${isSoldOut ? `<button class="waitlist-btn" data-action="waitlist" data-performance-id="${item.id}" data-ticket-id="${ticket.id}" data-ticket-name="${escapeHtml(ticket.name)}">候补登记</button>` : ''}
+            </span>
+          `;
+        }).join('')}
       </div>
       <div class="card-actions">
         <button class="primary-btn" data-action="sell" data-id="${item.id}">售票</button>
+        ${item.waitlistTotal > 0 ? `<button class="secondary-btn" data-action="viewWaitlist" data-id="${item.id}">查看候补 (${item.waitlistTotal})</button>` : ''}
         <button class="secondary-btn" data-action="finish" data-id="${item.id}">结束</button>
         <button class="secondary-btn" data-action="settle" data-id="${item.id}">结算</button>
         <button class="danger-btn" data-action="cancel" data-id="${item.id}">取消</button>
@@ -313,6 +325,124 @@ function openSettleDialog(performance) {
   elements.actionDialog.showModal();
 }
 
+function openWaitlistDialog(performanceId, ticketTypeId, ticketName) {
+  const performance = findPerformance(performanceId);
+  state.pendingAction = async () => {
+    const formData = new FormData(elements.actionForm);
+    await request('/api/waitlists', {
+      method: 'POST',
+      body: JSON.stringify(Object.fromEntries(formData.entries()))
+    });
+  };
+  elements.dialogTitle.textContent = '候补登记';
+  elements.dialogBody.innerHTML = `
+    <div class="dialog-fields">
+      <input type="hidden" name="performanceId" value="${performanceId}" />
+      <input type="hidden" name="ticketTypeId" value="${ticketTypeId}" />
+      <div class="waitlist-info">
+        <p><strong>场次：</strong>${escapeHtml(performance?.title || '')}</p>
+        <p><strong>票种：</strong>${escapeHtml(ticketName)}</p>
+        <p class="waitlist-hint">票量补充后我们将第一时间联系您</p>
+      </div>
+      <label>
+        姓名
+        <input name="name" required placeholder="请输入您的姓名" />
+      </label>
+      <label>
+        联系方式
+        <input name="phone" required placeholder="请输入手机号" />
+      </label>
+    </div>
+  `;
+  elements.actionDialog.showModal();
+}
+
+async function openWaitlistListViewDialog(performanceId) {
+  const performance = findPerformance(performanceId);
+  const waitlistData = await request(`/api/performances/${performanceId}/waitlists`);
+  state.pendingAction = null;
+  elements.dialogTitle.textContent = '候补列表 - ' + escapeHtml(performance?.title || '');
+  elements.dialogBody.innerHTML = `
+    <div class="dialog-fields">
+      <div class="waitlist-summary">
+        <div class="summary-item">
+          <span>总候补人数</span>
+          <strong>${waitlistData.totalWaitlist}</strong>
+        </div>
+      </div>
+      <div class="waitlist-stats">
+        ${waitlistData.stats.map(stat => `
+          <div class="stat-item">
+            <span>${escapeHtml(stat.ticketTypeName)}</span>
+            <span>待联系 ${stat.pending} 人 / 已联系 ${stat.contacted} 人</span>
+          </div>
+        `).join('')}
+      </div>
+      <div class="waitlist-table-header">
+        <span>票种</span>
+        <span>姓名</span>
+        <span>联系方式</span>
+        <span>登记时间</span>
+        <span>状态</span>
+        <span>操作</span>
+      </div>
+      <div class="waitlist-table-body">
+        ${waitlistData.entries.length === 0 ? `
+          <div class="empty small">暂无候补登记</div>
+        ` : waitlistData.entries.map(entry => `
+          <div class="waitlist-table-row" data-entry-id="${entry.id}">
+            <span>${escapeHtml(entry.ticketTypeName)}</span>
+            <span>${escapeHtml(entry.name)}</span>
+            <span>${escapeHtml(entry.phone)}</span>
+            <span>${formatDateTime(entry.createdAt)}</span>
+            <span><span class="status-badge ${entry.status}">${entry.status === 'pending' ? '待联系' : '已联系'}</span></span>
+            <span>
+              ${entry.status === 'pending' 
+                ? `<button class="secondary-btn small-btn contact-btn" data-entry-id="${entry.id}">标记已联系</button>`
+                : `<button class="secondary-btn small-btn revert-btn" data-entry-id="${entry.id}">重置状态</button>`
+              }
+            </span>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+  elements.dialogSubmit.style.display = 'none';
+  elements.actionDialog.showModal();
+
+  elements.dialogBody.querySelectorAll('.contact-btn').forEach(btn => {
+    btn.addEventListener('click', async (event) => {
+      const entryId = event.target.dataset.entryId;
+      try {
+        await request(`/api/waitlists/${entryId}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'contacted' })
+        });
+        await openWaitlistListViewDialog(performanceId);
+        await loadDashboard();
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+  });
+
+  elements.dialogBody.querySelectorAll('.revert-btn').forEach(btn => {
+    btn.addEventListener('click', async (event) => {
+      const entryId = event.target.dataset.entryId;
+      try {
+        await request(`/api/waitlists/${entryId}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'pending' })
+        });
+        await openWaitlistListViewDialog(performanceId);
+        await loadDashboard();
+      } catch (error) {
+        alert(error.message);
+      }
+    });
+  });
+}
+
 async function setPerformanceStatus(performanceId, status) {
   await request(`/api/performances/${performanceId}/status`, {
     method: 'PATCH',
@@ -322,6 +452,16 @@ async function setPerformanceStatus(performanceId, status) {
 }
 
 async function handleListClick(event) {
+  const waitlistBtn = event.target.closest('.waitlist-btn');
+  if (waitlistBtn) {
+    event.stopPropagation();
+    const performanceId = waitlistBtn.dataset.performanceId;
+    const ticketId = waitlistBtn.dataset.ticketId;
+    const ticketName = waitlistBtn.dataset.ticketName;
+    openWaitlistDialog(performanceId, ticketId, ticketName);
+    return;
+  }
+
   const button = event.target.closest('button[data-action]');
   if (!button || button.disabled) return;
   const action = button.dataset.action;
@@ -335,6 +475,12 @@ async function handleListClick(event) {
   }
   if (action === 'settle') {
     openSettleDialog(findPerformance(id));
+  }
+  if (action === 'waitlist') {
+    // Handled by waitlistBtn above
+  }
+  if (action === 'viewWaitlist') {
+    await openWaitlistListViewDialog(id);
   }
   if (action === 'finish') {
     await setPerformanceStatus(id, 'finished');
@@ -351,11 +497,16 @@ async function handleDialogSubmit(event) {
     await state.pendingAction();
     state.pendingAction = null;
     elements.actionDialog.close();
+    elements.dialogSubmit.style.display = '';
     await loadDashboard();
   } catch (error) {
     elements.dialogTitle.textContent = error.message;
   }
 }
+
+elements.actionDialog.addEventListener('close', () => {
+  elements.dialogSubmit.style.display = '';
+});
 
 elements.refreshBtn.addEventListener('click', loadDashboard);
 elements.performanceForm.addEventListener('submit', handlePerformanceSubmit);

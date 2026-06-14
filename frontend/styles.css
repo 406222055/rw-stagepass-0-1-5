@@ -436,3 +436,217 @@ menu {
     width: 100%;
   }
 }
+
+.ticket-pill.sold-out {
+  background: #fdf2f0;
+  border-color: #e8c5be;
+  color: var(--accent);
+}
+
+.sold-out-label {
+  display: inline-block;
+  background: var(--accent);
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.waitlist-count {
+  display: inline-block;
+  background: #fff3e0;
+  color: var(--warning);
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  margin-left: 6px;
+}
+
+.waitlist-btn {
+  display: inline-block;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  margin-left: 6px;
+  cursor: pointer;
+  min-height: 24px;
+}
+
+.waitlist-btn:hover {
+  background: var(--primary-dark);
+}
+
+.ticket-meter {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.ticket-meter span:nth-child(5) {
+  grid-column: span 4;
+  background: #fff3e0 !important;
+  color: var(--warning) !important;
+}
+
+.ticket-meter span:nth-child(5) strong {
+  color: var(--warning) !important;
+}
+
+@media (min-width: 981px) {
+  .ticket-meter {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .ticket-meter span:nth-child(5) {
+    grid-column: auto;
+  }
+}
+
+.waitlist-info {
+  background: var(--surface-alt);
+  padding: 12px;
+  border-radius: 6px;
+  margin-bottom: 4px;
+}
+
+.waitlist-info p {
+  margin: 4px 0;
+  font-size: 14px;
+}
+
+.waitlist-hint {
+  color: var(--primary);
+  font-size: 12px !important;
+  margin-top: 8px !important;
+}
+
+.waitlist-summary {
+  background: #fff3e0;
+  padding: 16px;
+  border-radius: 6px;
+  text-align: center;
+  margin-bottom: 12px;
+}
+
+.waitlist-summary .summary-item span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.waitlist-summary .summary-item strong {
+  font-size: 32px;
+  color: var(--warning);
+}
+
+.waitlist-stats {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.waitlist-stats .stat-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: var(--surface-alt);
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.waitlist-stats .stat-item span:last-child {
+  color: var(--warning);
+  font-weight: 600;
+}
+
+.waitlist-table-header,
+.waitlist-table-row {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1.2fr 1.2fr 0.8fr 1fr;
+  gap: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+
+.waitlist-table-header {
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-weight: 600;
+  border-radius: 6px 6px 0 0;
+}
+
+.waitlist-table-body {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+}
+
+.waitlist-table-row {
+  border-bottom: 1px solid var(--line);
+  align-items: center;
+}
+
+.waitlist-table-row:last-child {
+  border-bottom: none;
+}
+
+.waitlist-table-row:nth-child(even) {
+  background: var(--surface-alt);
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.status-badge.pending {
+  background: #fff3e0;
+  color: var(--warning);
+}
+
+.status-badge.contacted {
+  background: #e8f2ee;
+  color: var(--primary-dark);
+}
+
+.empty.small {
+  padding: 20px;
+  font-size: 13px;
+}
+
+.small-btn {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+@media (max-width: 640px) {
+  .waitlist-table-header,
+  .waitlist-table-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 8px;
+  }
+
+  .waitlist-table-header span:nth-child(n+3),
+  .waitlist-table-row span:nth-child(n+3) {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
