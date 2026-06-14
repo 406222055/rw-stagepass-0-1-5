@@ -143,11 +143,13 @@ function buildPerformanceView(store, performance) {
 
   const waitlists = store.waitlists.filter(item => item.performanceId === performance.id);
   const ticketTypesWithWaitlist = performance.ticketTypes.map(ticket => {
-    const ticketWaitlist = waitlists.filter(item => item.ticketTypeId === ticket.id && item.status === 'pending');
+    const ticketWaitlist = waitlists.filter(item => item.ticketTypeId === ticket.id);
+    const ticketWaitlistPending = ticketWaitlist.filter(item => item.status === 'pending');
     return {
       ...ticket,
       remaining: ticket.total - ticket.sold,
-      waitlistCount: ticketWaitlist.length
+      waitlistCount: ticketWaitlist.length,
+      waitlistPendingCount: ticketWaitlistPending.length
     };
   });
 
@@ -160,7 +162,8 @@ function buildPerformanceView(store, performance) {
     checkedInTotal,
     revenue,
     remaining: Math.max(0, ticketTotal - soldTotal),
-    waitlistTotal: waitlists.filter(item => item.status === 'pending').length,
+    waitlistTotal: waitlists.length,
+    waitlistPendingTotal: waitlists.filter(item => item.status === 'pending').length,
     ticketTypes: ticketTypesWithWaitlist,
     orders,
     settlement
@@ -174,7 +177,8 @@ function getDashboard(store) {
   const active = performances.filter(item => !['cancelled', 'settled'].includes(item.status));
   const revenue = performances.reduce((sum, item) => sum + item.revenue, 0);
   const pendingCheckin = performances.reduce((sum, item) => sum + Math.max(0, item.soldTotal - item.checkedInTotal), 0);
-  const totalWaitlist = store.waitlists.filter(item => item.status === 'pending').length;
+  const totalWaitlist = store.waitlists.length;
+  const pendingWaitlist = store.waitlists.filter(item => item.status === 'pending').length;
 
   return {
     stats: {
@@ -182,7 +186,8 @@ function getDashboard(store) {
       selling: performances.filter(item => item.status === 'selling').length,
       revenue,
       pendingCheckin,
-      totalWaitlist
+      totalWaitlist,
+      pendingWaitlist
     },
     venues: store.venues,
     statuses: statusLabels,
@@ -409,8 +414,7 @@ function createWaitlistEntry(store, payload) {
   const duplicate = store.waitlists.find(item =>
     item.performanceId === payload.performanceId &&
     item.ticketTypeId === payload.ticketTypeId &&
-    item.phone === phone &&
-    item.status === 'pending'
+    item.phone === phone
   );
   if (duplicate) {
     throw new Error('该联系方式已在此场次此票种登记过候补');
